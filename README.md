@@ -1,10 +1,31 @@
 # TaskPilot AI · AI 智能任务领航员
 
-> 第一阶段：产品与技术设计（v0.1）
+> 第二阶段 · 技术架构与环境配置（v0.2）
 
 面向普通用户的 AI 工具推荐与协同决策平台。描述需要交付的任务，选择预算和必要能力，系统识别任务类型、筛选可用工具、解释推荐依据；任务完成后，用户记录验收质量以及人工返工时间，以实际使用结果改善下一次选择。
 
-当前阶段仅包含设计文档。后续计划采用 React、TypeScript、Vite、Tailwind CSS、Vitest 和浏览器 LocalStorage，使用 Git 管理版本，并可部署至 GitHub Pages。首版无需付费 API 或业务后端。
+第一阶段完成产品与技术设计（v0.1）。第二阶段已建立 React、TypeScript 和 Vite 基础工程，首页使用 Tailwind CSS，Vitest 负责自动化测试。推荐工作台、浏览器本地存储和发布安排见开发路线。
+
+## 在 Windows 本机运行
+
+在 PowerShell 中进入项目目录。首次检出或依赖锁文件更新后，使用 `npm ci` 按锁文件安装依赖。平时启动只需在项目目录运行 `npm run dev`。
+
+```powershell
+Set-Location -LiteralPath '<项目根目录>'
+npm ci
+npm run dev
+```
+
+打开终端输出的本地网址，默认是 `http://127.0.0.1:5173/`。看到「TaskPilot AI」和「本地开发首页 · 第二阶段基础工程」即进入本阶段首页。前台运行时可用 `Ctrl+C` 停止服务。
+
+在项目目录的另一个终端中执行测试和构建。
+
+```powershell
+npm run test
+npm run build
+```
+
+`test` 单次运行首页渲染测试，`build` 先执行 TypeScript 类型检查，再生成 `dist/` 静态产物。应用入口为 `src/app/main.tsx`，首页组件位于 `src/ui/`，`src/domain/`、`src/data/` 和 `src/storage/` 已按架构预留。
 
 ## 文档导航
 
@@ -17,7 +38,7 @@
 | [开发路线](docs/ROADMAP.md) | 分阶段交付与技术风险 |
 | [协作规范](AGENTS.md) | 项目作者、Codex 和 Antigravity 的协作方式 |
 
-## 一次使用示例
+## 产品设计中的使用示例
 
 输入“分析一组实验数据，制作图表并写出结论”，确认类别为数据分析，选择图表能力与零额外预算。系统列出满足条件的工具，并提供评分依据或待实测提示。用户复制提示词到所选工具，完成后记录验收结果。首次使用可先体验只读合成案例；个人数据需另行采集。
 
@@ -39,7 +60,9 @@ npm.cmd --version
 git --version
 ```
 
-后续选定依赖之前核对其版本要求，详见 [开发路线](docs/ROADMAP.md)。
+第二阶段在上述 Windows 中文目录复测通过。项目选用 Node.js 24 及以上版本。锁定的主要依赖为 React / React DOM 19.3.1、TypeScript 5.9.3、Vite 8.4.6、Tailwind CSS / Vite 集成插件 4.3.5、Vitest 4.1.12。安装通过 npm 的引擎及对等依赖严格检查，完整依赖树见 [package-lock.json](package-lock.json)。
+
+本机验收通过首页测试 1 项、类型检查和生产构建。使用 Edge 实际打开开发首页，验证了标题和 Tailwind 计算样式。各阶段功能验收范围见 [开发路线](docs/ROADMAP.md)。
 
 ## 开源与简历
 
