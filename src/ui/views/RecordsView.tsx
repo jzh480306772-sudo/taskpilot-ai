@@ -1,3 +1,4 @@
+import { PersonalBackup } from '../components/PersonalBackup'
 import { useMemo, useState } from 'react'
 import { RUBRIC_CHECKS, RUBRIC_LABELS } from '../constants'
 import type {
@@ -10,31 +11,27 @@ import type {
   TaskPilotDomainAdapter,
   TaskPilotStorageAdapter,
   ToolProfile,
-  WeightConfig,
 } from '../contracts'
 import { Badge } from '../components/Badge'
 import { Card } from '../components/Card'
 import {
   AlertIcon,
   CheckIcon,
-  CopyIcon,
   DatabaseIcon,
-  DownloadIcon,
   PlusIcon,
   TrashIcon,
-  UploadIcon,
 } from '../components/Icons'
 
 interface RecordsViewProps {
   profiles: ToolProfile[]
   runs: BenchmarkRun[]
-  weights: WeightConfig
-  zeroExtraOnly: boolean
+  snapshot: DataPackageSnapshot
+  onImport: (incoming: DataPackageSnapshot, base: DataPackageSnapshot) => Promise<string>
   onSaveRun: (run: BenchmarkRun) => void
   onDeleteRun: (id: string) => void
   onNavigateView: (view: ActiveView) => void
   domainAdapter: TaskPilotDomainAdapter
-  storageAdapter?: TaskPilotStorageAdapter
+  adapter: TaskPilotStorageAdapter
 }
 
 interface RunFormState {
@@ -70,13 +67,13 @@ const RUBRIC_IDS: RubricId[] = ['writing-v1', 'data-v1', 'code-v1']
 export function RecordsView({
   profiles,
   runs,
-  weights,
-  zeroExtraOnly,
+  snapshot,
+  onImport,
   onSaveRun,
   onDeleteRun,
   onNavigateView,
   domainAdapter,
-  storageAdapter,
+  adapter,
 }: RecordsViewProps) {
   const [form, setForm] = useState<RunFormState>({
     ...DEFAULT_RUN_FORM,
@@ -86,13 +83,6 @@ export function RecordsView({
   const [filterProfile, setFilterProfile] = useState('')
   const [filterRubric, setFilterRubric] = useState<RubricId | 'all'>('all')
   const [filterOutcome, setFilterOutcome] = useState<RunOutcome | 'all'>('all')
-  const [showJsonExport, setShowJsonExport] = useState(false)
-  const [copiedJson, setCopiedJson] = useState(false)
-  const [simulateStorageError, setSimulateStorageError] = useState(false)
-  const [importNotice, setImportNotice] = useState<string | null>(null)
-
-  const isStorageConnected = storageAdapter?.integrationStatus === 'connected'
-
   const filteredRuns = useMemo(() => {
     return runs.filter((run) => {
       if (filterProfile && run.profileId !== filterProfile) return false
@@ -105,18 +95,6 @@ export function RecordsView({
   const profileRuns = filterProfile ? runs.filter(run => run.profileId === filterProfile) : runs
   const groupRuns = filterRubric === 'all' ? profileRuns : profileRuns.filter(run => run.rubricId === filterRubric)
   const stats = domainAdapter.summarizeRuns?.(groupRuns)
-
-  const exportSnapshot: DataPackageSnapshot = {
-    schemaVersion: 1,
-    algorithmVersion: 'v1',
-    dataset: 'personal',
-    preferences: {
-      weights,
-      zeroExtraOnly,
-    },
-    profiles,
-    runs,
-  }
 
   function handleOutcomeChange(nextOutcome: RunOutcome) {
     setForm((prev) => ({
@@ -151,8 +129,8 @@ export function RecordsView({
       setFormError('请填写脱敏材料编号（caseId），例如 data-01，请勿填写敏感原文。')
       return
     }
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(caseId)) {
-      setFormError('caseId 仅支持 1–64 位 ASCII 字母、数字、下划线或短横线。')
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(caseId) || caseId.startsWith('demo-')) {
+      setFormError('caseId 需要 1–64 位 ASCII 字母、数字、下划线或短横线，demo- 前缀保留给演示。')
       return
     }
 
@@ -189,11 +167,11 @@ export function RecordsView({
     }
 
     const record: BenchmarkRun = {
-      id: form.editingId ?? `run-${Date.now().toString(36)}`,
+      id: form.editingId ?? 'run-' + crypto.randomUUID(),
       profileId,
       caseId,
       rubricId: form.rubricId,
-      createdAt: new Date().toISOString(),
+      createdAt: runs.find(run => run.id === form.editingId)?.createdAt ?? new Date().toISOString(),
       checks: parsedChecks,
       outcome: form.outcome,
       genMin: parsedGen,
@@ -233,26 +211,6 @@ export function RecordsView({
     setFormError(null)
   }
 
-  async function handleCopyExportJson() {
-    const raw = JSON.stringify(exportSnapshot, null, 2)
-    try {
-      await navigator.clipboard.writeText(raw)
-      setCopiedJson(true)
-      window.setTimeout(() => setCopiedJson(false), 2000)
-    } catch {
-      setShowJsonExport(true)
-    }
-  }
-
-  function handleImportFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setImportNotice(
-      `已读取待检文件「${file.name}」（${(file.size / 1024).toFixed(1)} KiB）。JSON 严格白名单校验、冲突 ID 检测与原子写入将在 Codex 接入 src/storage/ 后启用，当前原库未做变更。`,
-    )
-    e.target.value = ''
-  }
-
   const checklistItems = RUBRIC_CHECKS[form.rubricId]
   const isNoDraftLocked = form.outcome === 'abandoned' && form.abandonedWithoutDraft
 
@@ -266,7 +224,7 @@ export function RecordsView({
               实测记录
             </Badge>
             <Badge tone="warning">
-              {isStorageConnected ? '已接入本地持久化' : '会话草稿 · taskpilot.personal.v1 待接入'}
+              浏览器个人库
             </Badge>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#F3F5FB] sm:text-[26px]">
@@ -286,34 +244,6 @@ export function RecordsView({
         </button>
       </div>
 
-      {/* Simulated Storage Failure Degradation Banner (AC-08 UI Preview) */}
-      {simulateStorageError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C76B78]/40 bg-[#C76B78]/12 px-4 py-3 text-xs text-[#F2BCC3]"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#E38B97]" />
-            <div>
-              <div className="font-semibold text-[#F8D0D5]">
-                模拟存储失败提示（AC-08 降级交互预览）：浏览器 localStorage 写入受限或容量已满
-              </div>
-              <p className="mt-0.5 text-[#E5B3BA]">
-                当前已保留内存中的未保存草稿，未覆盖原有数据。请立即导出 JSON 草稿以防页面刷新后丢失。
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowJsonExport(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#F2BCC3]/35 bg-[#2A171C] px-3 py-1.5 text-xs font-medium text-[#FCE6E9] hover:bg-[#3A1E25]"
-          >
-            <DownloadIcon className="h-3.5 w-3.5" />
-            <span>导出本次草稿</span>
-          </button>
-        </div>
-      )}
-
       {/* Top KPI Telemetry Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="tp-surface rounded-xl p-4">
@@ -325,7 +255,7 @@ export function RecordsView({
             <span className="text-2xl font-semibold text-[#F2F5FB]">
               {(stats?.totalRuns ?? 0)}
             </span>
-            <span className="text-xs text-[#7D88A0]">条会话草稿</span>
+            <span className="text-xs text-[#7D88A0]">条个人记录</span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#76829A]">
             接受 {stats?.acceptedCount ?? 0} · 放弃 {stats?.abandonedCount ?? 0}
@@ -655,7 +585,7 @@ export function RecordsView({
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#6F79C6] px-4 py-2.5 text-xs font-medium text-[#F7F8FD] transition-colors hover:bg-[#7E88D4]"
                 >
                   <PlusIcon className="h-4 w-4" />
-                  <span>{form.editingId ? '保存更正到会话草稿' : '记录到当前会话草稿'}</span>
+                  <span>{form.editingId ? '保存更正' : '保存实测记录'}</span>
                 </button>
                 {form.editingId && (
                   <button
@@ -720,8 +650,7 @@ export function RecordsView({
                   {runs.length === 0 ? '个人实测库当前为空' : '当前筛选条件下无记录'}
                 </h3>
                 <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#8792A9]">
-                  可在左侧表单录入真实运行结果（包括未出初稿的放弃案例）体验前端交互；持久化保存与刷新恢复将在 Codex 接入{' '}
-                  <code className="font-mono-code text-[#AEB6EE]">src/storage/</code> 后生效。
+                  录入同一配置和验收清单的已结束记录，统计与推荐得分会随之更新。
                 </p>
               </div>
             ) : (
@@ -785,7 +714,7 @@ export function RecordsView({
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-400/10 pt-2.5 text-xs">
                         {/* 4-dot check matrix */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[11px] text-[#7F8AA1]">初稿检查：</span>
                           {run.checks ? (
                             <div className="flex items-center gap-1">
@@ -823,88 +752,7 @@ export function RecordsView({
             )}
           </Card>
 
-          {/* Storage & JSON Import / Export Contract Panel */}
-          <Card
-            title="个人数据导入导出与持久化接口"
-            subtitle="遵循单一版本键 taskpilot.personal.v1（UTF-8 JSON，不含原始任务文本与 AI 回答，单次导入上限 1 MiB）。"
-            headerBadge={
-              <Badge tone={isStorageConnected ? 'eligible' : 'warning'}>
-                {isStorageConnected ? 'localStorage 已接入' : 'src/storage/ 待接入'}
-              </Badge>
-            }
-          >
-            <div className="space-y-3.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowJsonExport((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-400/20 bg-[#151A26] px-3 py-2 text-xs font-medium text-[#DDE3F2] transition-colors hover:border-[#7F89CF]/45 hover:bg-[#1B2232]"
-                >
-                  <DownloadIcon className="h-3.5 w-3.5 text-[#9AA3E6]" />
-                  <span>{showJsonExport ? '收起草稿快照 JSON' : '预览会话草稿 JSON'}</span>
-                </button>
-
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-400/18 bg-[#0D1017] px-3 py-2 text-xs font-medium text-[#B8C2D8] transition-colors hover:border-slate-400/32 hover:text-[#EEF1F7]">
-                  <UploadIcon className="h-3.5 w-3.5 text-[#8E99B2]" />
-                  <span>选择 JSON 导入（待接入校验）</span>
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={handleImportFileSelected}
-                    className="sr-only"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => setSimulateStorageError((prev) => !prev)}
-                  className={`rounded-lg border px-3 py-2 text-xs transition-colors ${
-                    simulateStorageError
-                      ? 'border-[#C76B78]/45 bg-[#C76B78]/14 text-[#F2BCC3]'
-                      : 'border-slate-400/16 bg-[#0D1017] text-[#8F9BB3] hover:text-[#CBD3E4]'
-                  }`}
-                >
-                  {simulateStorageError ? '关闭存储失败预览' : '预览存储失败提示'}
-                </button>
-              </div>
-
-              {importNotice && (
-                <div className="rounded-lg border border-[#C99A52]/28 bg-[#C99A52]/10 px-3.5 py-2.5 text-xs leading-relaxed text-[#E4C187]">
-                  {importNotice}
-                </div>
-              )}
-
-              {showJsonExport && (
-                <div className="rounded-lg border border-slate-400/14 bg-[#0A0C12] p-3.5">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="font-mono-code text-[11px] text-[#95A0B8]">
-                      taskpilot.personal.v1 · 会话快照预览（schemaVersion: 1）
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyExportJson}
-                      className="inline-flex items-center gap-1 rounded border border-slate-400/18 bg-[#151A25] px-2 py-1 text-[11px] text-[#DCE2F0] hover:border-[#7F89CF]/45"
-                    >
-                      {copiedJson ? (
-                        <>
-                          <CheckIcon className="h-3 w-3 text-[#7ACBB0]" />
-                          <span>已复制</span>
-                        </>
-                      ) : (
-                        <>
-                          <CopyIcon className="h-3 w-3 text-[#9AA3E6]" />
-                          <span>复制 JSON</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <pre className="font-mono-code max-h-64 overflow-auto text-[11px] leading-relaxed text-[#B7C1D7]">
-                    {JSON.stringify(exportSnapshot, null, 2)}
-                  </pre>
-                </div>
-              )}
-            </div>
-          </Card>
+          <PersonalBackup snapshot={snapshot} adapter={adapter} onImport={onImport} />
         </div>
       </div>
     </div>

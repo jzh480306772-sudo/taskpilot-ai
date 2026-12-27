@@ -1,6 +1,7 @@
 import { domainEngine } from '../domain/adapter'
 import { useState } from 'react'
-import { DEFAULT_WEIGHTS } from './constants'
+import { usePersonalLibrary } from '../app/usePersonalLibrary'
+import { BackupDownload } from './components/BackupDownload'
 import type {
   ActiveView,
   BenchmarkRun,
@@ -27,7 +28,7 @@ export interface HomePageProps {
   initialView?: ActiveView
   /** 预留给 Codex 接入 src/domain/ 推荐与分类算法 */
   domainAdapter?: TaskPilotDomainAdapter
-  /** 预留给 Codex 接入 src/storage/ taskpilot.personal.v1 持久化 */
+  /** 可选存储适配器；默认读写浏览器个人库 */
   storageAdapter?: TaskPilotStorageAdapter
 }
 
@@ -49,21 +50,30 @@ export function HomePage({
 }: HomePageProps = {}) {
   const [activeView, setActiveView] = useState<ActiveView>(initialView)
 
-  // TaskDraft: strictly in-memory, never persisted
-  const [draft, setDraft] = useState<TaskDraft>({
-    text: '',
-    taskType: null,
-    requiredTags: [],
-    preferredTags: ['table', 'chart'],
-    zeroExtraOnly: false,
+  const library = usePersonalLibrary(storageAdapter)
+  const { snapshot } = library
+  const { profiles, runs, preferences } = snapshot
+  const [zeroWeights, setZeroWeights] = useState<number | null>(null)
+  const weights: WeightConfig = zeroWeights === library.generation
+    ? { quality: 0, fit: 0, speed: 0, cost: 0, rework: 0 } : preferences.weights
+  const [task, setTask] = useState<Omit<TaskDraft, 'zeroExtraOnly'>>({
+    text: '', taskType: null, requiredTags: [], preferredTags: ['table', 'chart'],
   })
-
-  const [weights, setWeights] = useState<WeightConfig>({ ...DEFAULT_WEIGHTS })
-
-  // Personal inventory starts strictly empty per PRD (demo dataset is isolated)
-  const [profiles, setProfiles] = useState<ToolProfile[]>([])
-  const [runs, setRuns] = useState<BenchmarkRun[]>([])
-
+  const draft = { ...task, zeroExtraOnly: preferences.zeroExtraOnly }
+  function setDraft({ zeroExtraOnly, ...next }: TaskDraft) {
+    setTask(next)
+    if (preferences.zeroExtraOnly !== zeroExtraOnly) {
+      library.save({ ...snapshot, preferences: { ...preferences, zeroExtraOnly } })
+    }
+  }
+  function setWeights(next: WeightConfig) {
+    if (Object.values(next).every(weight => weight === 0)) {
+      setZeroWeights(library.generation)
+      return
+    }
+    setZeroWeights(null)
+    library.save({ ...snapshot, preferences: { ...preferences, weights: next } })
+  }
   const [roles, setRoles] = useState<CollaborationRoles>({
     mode: 'dual',
     executorTool: '',
@@ -71,25 +81,22 @@ export function HomePage({
   })
 
   function handleAddProfile(profile: ToolProfile) {
-    setProfiles((prev) => [profile, ...prev])
+    library.save({ ...snapshot, profiles: [profile, ...profiles] })
   }
 
   function handleDeleteProfile(id: string) {
-    setProfiles((prev) => prev.filter((p) => p.id !== id))
+    if (runs.some(run => run.profileId === id)) return
+    library.save({ ...snapshot, profiles: profiles.filter(p => p.id !== id) })
   }
 
   function handleSaveRun(run: BenchmarkRun) {
-    setRuns((prev) => {
-      const exists = prev.some((item) => item.id === run.id)
-      if (exists) {
-        return prev.map((item) => (item.id === run.id ? run : item))
-      }
-      return [run, ...prev]
-    })
+    const next = runs.some(r => r.id === run.id)
+      ? runs.map(r => r.id === run.id ? run : r) : [run, ...runs]
+    library.save({ ...snapshot, runs: next })
   }
 
   function handleDeleteRun(id: string) {
-    setRuns((prev) => prev.filter((r) => r.id !== id))
+    library.save({ ...snapshot, runs: runs.filter(r => r.id !== id) })
   }
 
   const isDemoView = activeView === 'demo'
@@ -119,7 +126,7 @@ export function HomePage({
                     TaskPilot AI
                   </span>
                   <span className="hidden rounded border border-slate-400/18 bg-[#151A26] px-1.5 py-0.5 font-mono-code text-[10px] text-[#95A1BA] sm:inline-block">
-                    v0.4
+                    v0.5
                   </span>
                 </div>
                 <p className="truncate text-[11px] text-[#7D88A0]">
@@ -179,7 +186,7 @@ export function HomePage({
               </Badge>
             ) : (
               <Badge tone="neutral" dot>
-                个人实测 · 当前会话
+                个人实测 · 浏览器本地库
               </Badge>
             )}
           </div>
@@ -188,8 +195,23 @@ export function HomePage({
 
       {/* Main Content */}
       <main className="relative mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+        {library.message && <p role="status" className="mb-3 text-sm text-emerald-300">{library.message}</p>}
+        {(library.error || library.external || library.dirty) && (
+          <section role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/40 p-3 text-sm">
+            <strong>{library.dirty ? '个人数据未保存' : '本地存储提示'}</strong>
+            <span>{library.external ? '其他标签页已修改个人库，已暂停写入。' : library.error || '正在写入浏览器…'}</span>
+            {(library.error || library.external) && <>
+              <BackupDownload snapshot={snapshot} label="导出当前内存备份" />
+              <button type="button" disabled={library.importing} onClick={() => {
+                if (!library.dirty || window.confirm('重新加载将放弃当前未保存的修改。已备份或确认放弃？')) void library.reloadLatest()
+              }}>重新加载本地库</button>
+              {library.dirty && !library.external && <button onClick={() => library.save(snapshot)}>重试保存</button>}
+            </>}
+          </section>
+        )}
+        <div inert={library.importing}>
         {activeView === 'workbench' && (
-          <WorkbenchView
+          <WorkbenchView key={library.generation}
             draft={draft}
             onDraftChange={setDraft}
             weights={weights}
@@ -206,20 +228,21 @@ export function HomePage({
         )}
 
         {activeView === 'records' && (
-          <RecordsView
+          <RecordsView key={library.generation}
             profiles={profiles}
             runs={runs}
-            weights={weights}
-            zeroExtraOnly={draft.zeroExtraOnly}
+            snapshot={snapshot}
+            onImport={library.importSnapshot}
+            adapter={library.adapter}
             onSaveRun={handleSaveRun}
             onDeleteRun={handleDeleteRun}
             onNavigateView={setActiveView}
             domainAdapter={domainAdapter}
-            storageAdapter={storageAdapter}
           />
         )}
 
         {activeView === 'demo' && <DemoView domainAdapter={domainAdapter} />}
+        </div>
       </main>
 
       {/* Clean Engineering Footer */}
@@ -232,9 +255,9 @@ export function HomePage({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-            <span>第四阶段 · 核心推荐引擎</span>
+            <span>第五阶段 · 个人实测与反馈</span>
             <span>·</span>
-            <span>个人数据仅保存在当前会话</span>
+            <span>个人库备份与恢复可在实测记录页操作</span>
           </div>
         </div>
       </footer>

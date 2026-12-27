@@ -210,7 +210,7 @@ export function WorkbenchView({
       available: profileForm.available,
       extraFee: profileForm.extraFee,
       capabilities: { ...profileForm.capabilities },
-      evidence: profileForm.evidence.trim() || '人工自填草稿',
+      evidence: profileForm.evidence.trim() || '个人自填',
       checkedAt: profileForm.checkedAt || new Date().toISOString().slice(0, 10),
     }
     onAddProfile(newProfile)
@@ -790,7 +790,7 @@ export function WorkbenchView({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-400/20 bg-[#161B27] px-3.5 py-2 text-xs font-medium text-[#D6DDF0] transition-colors hover:border-[#7F89CF]/45 hover:bg-[#1C2232]"
                     >
                       <PlusIcon className="h-3.5 w-3.5" />
-                      <span>添加个人工具配置草稿</span>
+                      <span>添加个人工具配置</span>
                     </button>
                   </div>
                 </div>
@@ -807,7 +807,7 @@ export function WorkbenchView({
             title="个人工具能力配置"
             subtitle="维护你本人可访问的工具版本、渠道、费用与能力核实状态（yes / no / unknown）。"
             headerBadge={
-              <Badge tone="neutral">会话草稿 · {profiles.length} 项</Badge>
+              <Badge tone="neutral">个人配置 · {profiles.length} 项</Badge>
             }
             headerAction={
               <button
@@ -831,7 +831,7 @@ export function WorkbenchView({
                     <span className="text-xs font-semibold text-[#E5EAF5]">
                       新建工具配置（符合 ToolProfile 契约）
                     </span>
-                    <span className="text-[11px] text-[#7D88A0]">仅暂存于当前会话内存</span>
+                    <span className="text-[11px] text-[#7D88A0]">保存到本浏览器的个人库</span>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1024,7 +1024,7 @@ export function WorkbenchView({
                       type="submit"
                       className="rounded-md bg-[#6F79C6] px-3.5 py-1.5 text-xs font-medium text-[#F7F8FD] hover:bg-[#7E88D4]"
                     >
-                      保存到会话草稿
+                      保存工具配置
                     </button>
                   </div>
                 </form>
@@ -1077,7 +1077,7 @@ export function WorkbenchView({
                       <button
                         type="button"
                         disabled={runs.some(run => run.profileId === prof.id)}
-                        title="删除前请先处理该配置引用的实测"
+                        title="有关联记录时，请先在实测记录页删除或改关联配置"
                         onClick={() => onDeleteProfile(prof.id)}
                         aria-label={`删除配置 ${prof.tool}`}
                         className="rounded-md p-1.5 text-[#7F8AA1] transition-colors hover:bg-[#C76B78]/14 hover:text-[#E398A2]"

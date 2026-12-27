@@ -1,6 +1,18 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HomePage } from '../src/ui/HomePage'
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HomePage as Application, type HomePageProps } from '../src/ui/HomePage'
+import { createStorageAdapter } from '../src/storage/personal'
+
+let adapter: ReturnType<typeof createStorageAdapter>
+beforeEach(() => {
+  let saved: string | null = null
+  const store = { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value } }
+  adapter = createStorageAdapter(() => store, async write => write())
+})
+
+function HomePage(props: HomePageProps) {
+  return <Application {...props} storageAdapter={adapter} />
+}
 
 afterEach(() => {
   cleanup()
@@ -36,8 +48,8 @@ describe('TaskPilot AI 核心引擎与视图联调', () => {
     expect(reviewerPrompt.value).toContain('复核角色')
   })
 
-  it('实测记录视图默认空库显示无返工时间记录，并支持未出初稿即放弃的 null 契约', () => {
-    render(<HomePage initialView="records" />)
+  it('实测记录视图支持未出初稿的 null 契约，刷新后从个人库恢复', async () => {
+    const view = render(<HomePage initialView="records" />)
 
     expect(screen.getByText('无返工时间记录')).toBeDefined()
     expect(screen.getByText('个人实测库当前为空')).toBeDefined()
@@ -49,7 +61,7 @@ describe('TaskPilot AI 核心引擎与视图联调', () => {
     fireEvent.change(screen.getByLabelText(/脱敏材料编号/), {
       target: { value: 'data-02' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '记录到当前会话草稿' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存实测记录' }))
     expect(screen.getByRole('alert').textContent).toContain('demo- 前缀保留给只读演示数据')
 
     const nav = screen.getByRole('navigation', { name: '主视图导航' })
@@ -57,7 +69,7 @@ describe('TaskPilot AI 核心引擎与视图联调', () => {
     fireEvent.click(screen.getByRole('button', { name: '新增配置' }))
     fireEvent.change(screen.getByLabelText(/工具名称/), { target: { value: '测试配置' } })
     fireEvent.change(screen.getByLabelText(/版本 \/ 模型标识/), { target: { value: '1' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存到会话草稿' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存工具配置' }))
     fireEvent.click(within(nav).getByRole('button', { name: /实测/ }))
     fireEvent.change(screen.getByLabelText(/脱敏材料编号/), { target: { value: 'data-02' } })
     fireEvent.change(screen.getByLabelText(/新增费用/), { target: { value: '0' } })
@@ -69,11 +81,16 @@ describe('TaskPilot AI 核心引擎与视图联调', () => {
     expect(genInput.disabled).toBe(true)
     expect(reworkInput.disabled).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: '记录到当前会话草稿' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存实测记录' }))
     expect(screen.getByText('data-02')).toBeDefined()
     expect(screen.getByText('未出初稿 (null)')).toBeDefined()
     // 未出初稿记录不含返工时间观测，统计卡仍显示“无返工时间记录”
     expect(screen.getByText('无返工时间记录')).toBeDefined()
+    await waitFor(() => expect(screen.queryByText('个人数据未保存')).toBeNull())
+    view.unmount()
+    render(<HomePage initialView="records" />)
+    expect(screen.getByText('data-02')).toBeDefined()
+    expect(screen.getByText('未出初稿 (null)')).toBeDefined()
   })
 
   it('AC-06 执行与复核模板可复制；剪贴板失败时保留可选文本', async () => {

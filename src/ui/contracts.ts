@@ -187,12 +187,21 @@ export interface TaskPilotStorageAdapter {
   readonly integrationStatus: IntegrationPhaseStatus
   readonly storageKey: 'taskpilot.personal.v1'
   loadPersonalSnapshot?: () => DataPackageSnapshot | null
-  savePersonalSnapshot?: (snapshot: DataPackageSnapshot) => { ok: boolean; error?: string }
-  validateAndImportJson?: (rawJson: string) => {
+  savePersonalSnapshot?: (snapshot: DataPackageSnapshot, repair?: boolean) =>
+    StorageWriteResult | Promise<StorageWriteResult>
+  hasExternalChange?: () => boolean
+  validateAndImportJson?: (rawJson: string, local?: DataPackageSnapshot) => {
     ok: boolean
     errors?: string[]
     conflictIds?: string[]
     snapshot?: DataPackageSnapshot
+    skipped?: number
   }
   exportSnapshotJson?: (snapshot: DataPackageSnapshot) => string
+}
+
+export interface StorageWriteResult {
+  ok: boolean
+  error?: string
+  conflict?: boolean
 }
