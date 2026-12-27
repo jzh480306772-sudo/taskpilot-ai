@@ -118,6 +118,8 @@ export interface DimensionBreakdown {
 
 /** 推荐结果条目（对应 docs/ARCHITECTURE.md 推荐函数契约） */
 export interface RecommendationItem {
+  rank?: number
+  tied?: boolean
   profileId: string
   profile: ToolProfile
   status: CandidateStatus

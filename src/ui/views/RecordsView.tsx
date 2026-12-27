@@ -7,6 +7,7 @@ import type {
   RubricChecksTuple,
   RubricId,
   RunOutcome,
+  TaskPilotDomainAdapter,
   TaskPilotStorageAdapter,
   ToolProfile,
   WeightConfig,
@@ -32,6 +33,7 @@ interface RecordsViewProps {
   onSaveRun: (run: BenchmarkRun) => void
   onDeleteRun: (id: string) => void
   onNavigateView: (view: ActiveView) => void
+  domainAdapter: TaskPilotDomainAdapter
   storageAdapter?: TaskPilotStorageAdapter
 }
 
@@ -56,10 +58,10 @@ const DEFAULT_RUN_FORM: RunFormState = {
   rubricId: 'data-v1',
   outcome: 'accepted',
   abandonedWithoutDraft: false,
-  checks: [true, true, true, true],
-  genMin: '3',
-  reworkMin: '2',
-  extraCny: '0',
+  checks: [false, false, false, false],
+  genMin: '',
+  reworkMin: '',
+  extraCny: '',
   extraCnyUnknown: false,
 }
 
@@ -73,6 +75,7 @@ export function RecordsView({
   onSaveRun,
   onDeleteRun,
   onNavigateView,
+  domainAdapter,
   storageAdapter,
 }: RecordsViewProps) {
   const [form, setForm] = useState<RunFormState>({
@@ -80,6 +83,7 @@ export function RecordsView({
     profileId: profiles[0]?.id ?? '',
   })
   const [formError, setFormError] = useState<string | null>(null)
+  const [filterProfile, setFilterProfile] = useState('')
   const [filterRubric, setFilterRubric] = useState<RubricId | 'all'>('all')
   const [filterOutcome, setFilterOutcome] = useState<RunOutcome | 'all'>('all')
   const [showJsonExport, setShowJsonExport] = useState(false)
@@ -91,48 +95,16 @@ export function RecordsView({
 
   const filteredRuns = useMemo(() => {
     return runs.filter((run) => {
+      if (filterProfile && run.profileId !== filterProfile) return false
       if (filterRubric !== 'all' && run.rubricId !== filterRubric) return false
       if (filterOutcome !== 'all' && run.outcome !== filterOutcome) return false
       return true
     })
-  }, [runs, filterRubric, filterOutcome])
+  }, [runs, filterRubric, filterOutcome, filterProfile])
 
-  // Basic raw observation counts (NOT domain group scoring — explicitly labelled as session observation counts)
-  const rawObservationSummary = useMemo(() => {
-    const total = runs.length
-    const accepted = runs.filter((r) => r.outcome === 'accepted').length
-    const abandoned = runs.filter((r) => r.outcome === 'abandoned').length
-    const noDraft = runs.filter(
-      (r) =>
-        r.outcome === 'abandoned' &&
-        r.checks === null &&
-        r.genMin === null &&
-        r.reworkMin === null,
-    ).length
-    const firstPassCount = runs.filter(
-      (r) => r.outcome === 'accepted' && r.checks !== null && r.checks.every(Boolean),
-    ).length
-    const reworkValues = runs
-      .map((r) => r.reworkMin)
-      .filter((v): v is number => v !== null)
-      .sort((a, b) => a - b)
-
-    const byRubric: Record<RubricId, number> = {
-      'writing-v1': runs.filter((r) => r.rubricId === 'writing-v1').length,
-      'data-v1': runs.filter((r) => r.rubricId === 'data-v1').length,
-      'code-v1': runs.filter((r) => r.rubricId === 'code-v1').length,
-    }
-
-    return {
-      total,
-      accepted,
-      abandoned,
-      noDraft,
-      firstPassCount,
-      reworkValues,
-      byRubric,
-    }
-  }, [runs])
+  const profileRuns = filterProfile ? runs.filter(run => run.profileId === filterProfile) : runs
+  const groupRuns = filterRubric === 'all' ? profileRuns : profileRuns.filter(run => run.rubricId === filterRubric)
+  const stats = domainAdapter.summarizeRuns?.(groupRuns)
 
   const exportSnapshot: DataPackageSnapshot = {
     schemaVersion: 1,
@@ -169,6 +141,10 @@ export function RecordsView({
     }
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(profileId)) {
       setFormError('profileId 仅支持 1–64 位 ASCII 字母、数字、下划线或短横线。')
+      return
+    }
+    if (!profiles.some(profile => profile.id === profileId)) {
+      setFormError('请先在工作台创建对应的个人配置，再选择其 ID。')
       return
     }
     if (!caseId) {
@@ -347,31 +323,27 @@ export function RecordsView({
           </div>
           <div className="mt-2 flex items-baseline gap-1.5 font-mono-code tabular-nums">
             <span className="text-2xl font-semibold text-[#F2F5FB]">
-              {rawObservationSummary.total}
+              {(stats?.totalRuns ?? 0)}
             </span>
             <span className="text-xs text-[#7D88A0]">条会话草稿</span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#76829A]">
-            接受 {rawObservationSummary.accepted} · 放弃 {rawObservationSummary.abandoned}
+            接受 {stats?.acceptedCount ?? 0} · 放弃 {stats?.abandonedCount ?? 0}
           </p>
         </div>
 
         <div className="tp-surface rounded-xl p-4">
           <div className="flex items-center justify-between text-xs text-[#8D98B0]">
-            <span>一次通过观测</span>
+            <span>一次通过率</span>
             <span className="font-mono-code text-[10px] text-[#7E89A3]">4/4 &amp; accepted</span>
           </div>
           <div className="mt-2 flex items-baseline gap-1.5 font-mono-code tabular-nums">
             <span className="text-2xl font-semibold text-[#F2F5FB]">
-              {rawObservationSummary.total === 0
-                ? '—'
-                : `${rawObservationSummary.firstPassCount} / ${rawObservationSummary.total}`}
+              {stats?.firstPassRate == null ? '—' : stats.firstPassRate.toFixed(1) + '%'}
             </span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#76829A]">
-            {rawObservationSummary.total === 0
-              ? '暂无个人实测记录'
-              : '按同配置同清单分组通过率待算法模块重算'}
+            按所选工具与清单统计，分母含放弃记录
           </p>
         </div>
 
@@ -381,21 +353,19 @@ export function RecordsView({
             <span className="font-mono-code text-[10px] text-[#7E89A3]">reworkMin</span>
           </div>
           <div className="mt-2">
-            {rawObservationSummary.reworkValues.length === 0 ? (
+            {stats?.medianReworkMin == null ? (
               <span className="text-base font-medium text-[#B8C2D6]">无返工时间记录</span>
             ) : (
               <div className="flex items-baseline gap-1.5 font-mono-code tabular-nums">
                 <span className="text-2xl font-semibold text-[#F2F5FB]">
-                  {rawObservationSummary.reworkValues.length}
+                  {stats.medianReworkMin}
                 </span>
-                <span className="text-xs text-[#7D88A0]">条有效时间观测</span>
+                <span className="text-xs text-[#7D88A0]">分钟 · 中位数</span>
               </div>
             )}
           </div>
           <p className="mt-1.5 text-[11px] text-[#76829A]">
-            {rawObservationSummary.reworkValues.length === 0
-              ? '0 分钟有效；未出初稿 null 不计入中位数'
-              : `范围 ${rawObservationSummary.reworkValues[0]}–${rawObservationSummary.reworkValues[rawObservationSummary.reworkValues.length - 1]} min · 分组中位数待算法接入`}
+            0 分钟有效；未出初稿 null 不计入中位数
           </p>
         </div>
 
@@ -406,9 +376,9 @@ export function RecordsView({
           </div>
           <div className="mt-2.5 space-y-1.5">
             {RUBRIC_IDS.map((rid) => {
-              const count = rawObservationSummary.byRubric[rid]
+              const count = groupRuns.filter(run => run.rubricId === rid).length
               const ratio =
-                rawObservationSummary.total > 0 ? (count / rawObservationSummary.total) * 100 : 0
+                (stats?.totalRuns ?? 0) > 0 ? (count / (stats?.totalRuns ?? 0)) * 100 : 0
               return (
                 <div key={rid} className="flex items-center gap-2 text-[11px]">
                   <span className="font-mono-code w-[74px] shrink-0 whitespace-nowrap text-[#8F9BB3]">
@@ -709,9 +679,14 @@ export function RecordsView({
           {/* History List */}
           <Card
             title="个人实测历史"
-            subtitle="查看、更正或删除已录入记录。接入领域算法后，每次变更将从全部有效记录无重复重算。"
+            subtitle="查看、更正或删除已录入记录。统计卡按所选配置与清单计算，结果筛选仅作用于列表。"
             headerAction={
               <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="按配置筛选历史" value={filterProfile} onChange={e => setFilterProfile(e.target.value)}
+                  className="rounded-md bg-[#0D1017] text-xs text-[#CBD3E4]">
+                  <option value="">全部配置</option>
+                  {profiles.map(p => <option key={p.id} value={p.id}>{p.tool} · {p.version}</option>)}
+                </select>
                 <select
                   aria-label="按清单筛选历史"
                   value={filterRubric}

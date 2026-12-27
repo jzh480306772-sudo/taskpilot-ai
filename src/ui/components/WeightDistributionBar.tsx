@@ -1,3 +1,4 @@
+import { scoringWeights } from '../../domain/recommend'
 import { DIMENSION_LIST } from '../constants'
 import type { WeightConfig } from '../contracts'
 
@@ -13,9 +14,10 @@ export function WeightDistributionBar({
   fitDisabled = false,
   compact = false,
 }: WeightDistributionBarProps) {
+  const { effective, sum: effectiveSum } = scoringWeights(weights, !fitDisabled)
   const effectiveEntries = DIMENSION_LIST.map((dim) => {
     const isInactive = dim.key === 'fit' && fitDisabled
-    const effectiveWeight = isInactive ? 0 : Math.max(0, weights[dim.key])
+    const effectiveWeight = effective[dim.key]
     return {
       ...dim,
       rawWeight: weights[dim.key],
@@ -24,7 +26,6 @@ export function WeightDistributionBar({
     }
   })
 
-  const effectiveSum = effectiveEntries.reduce((acc, item) => acc + item.effectiveWeight, 0)
 
   return (
     <div className="space-y-2.5">

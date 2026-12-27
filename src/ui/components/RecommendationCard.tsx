@@ -50,7 +50,7 @@ export function RecommendationCard({
                       : 'bg-slate-400/10 text-slate-300'
                   }`}
                 >
-                  #{rank}
+                  {item.tied ? '并列 ' : ''}#{rank}
                 </span>
               ) : (
                 <span className="inline-flex h-6 items-center justify-center rounded-md bg-slate-500/10 px-2 font-mono-code text-xs text-slate-400">
@@ -106,7 +106,7 @@ export function RecommendationCard({
                     ? '已排除'
                     : item.status === 'needs-verification'
                       ? '总分留空'
-                      : '待计算'}
+                      : '待实测'}
                 </span>
               </div>
             )}
@@ -121,7 +121,7 @@ export function RecommendationCard({
               <span className="font-medium">缺失或未核实项：</span>
               <span className="font-mono-code">{item.missingFields.join(', ')}</span>
               <span className="ml-1 text-[#D1B585]">
-                （存在正权重维度证据不全，依据规则不输出综合总分）
+                （请核对所列条件或观测值）
               </span>
             </div>
           </div>

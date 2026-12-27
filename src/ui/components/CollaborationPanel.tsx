@@ -14,8 +14,8 @@ interface CollaborationPanelProps {
 
 function buildExecutorPrompt(draft: TaskDraft, executorName: string, isDual: boolean): string {
   const typeMeta = draft.taskType ? TASK_TYPE_META[draft.taskType] : null
-  const rubricId = typeMeta?.rubricId ?? 'writing-v1'
-  const checks = RUBRIC_CHECKS[rubricId]
+  const rubricId = typeMeta?.rubricId
+  const checks = rubricId ? RUBRIC_CHECKS[rubricId] : ['请先确认任务类型以选择验收清单']
   const taskBody = draft.text.trim() || '（待补充：请在左侧输入具体任务描述）'
 
   const requiredLabels = draft.requiredTags
@@ -42,7 +42,7 @@ function buildExecutorPrompt(draft: TaskDraft, executorName: string, isDual: boo
     `- ${typeMeta ? typeMeta.deliverableHint : '可直接进入人工验收的完整初稿'}`,
     isDual ? '- 交付初稿末尾附带“自查摘要”，便于复核角色逐项校验。' : '- 交付完成后附带简短核对要点说明。',
     '',
-    `【四、初稿验收清单（${rubricId}）】`,
+    `【四、初稿验收清单（${rubricId ?? '待确认'}）】`,
     ...checks.map((item, idx) => `${idx + 1}. [ ] ${item}`),
   ]
 
@@ -51,8 +51,8 @@ function buildExecutorPrompt(draft: TaskDraft, executorName: string, isDual: boo
 
 function buildReviewerPrompt(draft: TaskDraft, reviewerName: string, executorName: string): string {
   const typeMeta = draft.taskType ? TASK_TYPE_META[draft.taskType] : null
-  const rubricId = typeMeta?.rubricId ?? 'writing-v1'
-  const checks = RUBRIC_CHECKS[rubricId]
+  const rubricId = typeMeta?.rubricId
+  const checks = rubricId ? RUBRIC_CHECKS[rubricId] : ['请先确认任务类型以选择验收清单']
   const taskBody = draft.text.trim() || '（待补充：请在左侧输入具体任务描述）'
 
   return [
@@ -69,7 +69,7 @@ function buildReviewerPrompt(draft: TaskDraft, reviewerName: string, executorNam
     '【三、预期交付物】',
     '- 问题清单（按严重度排序）、最小修订建议，以及是否建议人工直接接受的结论。',
     '',
-    `【四、逐项核验清单（${rubricId}）】`,
+    `【四、逐项核验清单（${rubricId ?? '待确认'}）】`,
     ...checks.map((item, idx) => `${idx + 1}. 核验「${item}」：是否达标？若未达标请指出具体位置与修改建议。`),
     '',
     '【五、最终决策】复核完成后由人工确认验收结果，并在「实测记录」中录入耗时与返工数据。',

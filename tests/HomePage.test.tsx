@@ -1,19 +1,19 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HomePage } from '../src/ui/HomePage'
 
 afterEach(() => {
   cleanup()
 })
 
-describe('TaskPilot AI 第三阶段 UI 界面与交互', () => {
-  it('默认进入推荐工作台，主区域显示标题并明确提示算法待接入且不伪造评分', () => {
+describe('TaskPilot AI 核心引擎与视图联调', () => {
+  it('默认进入推荐工作台，主区域显示标题并空库提示待实测', () => {
     render(<HomePage />)
 
     const main = screen.getByRole('main')
     const heading = within(main).getByRole('heading', { level: 1 })
     expect(heading.textContent).toContain('TaskPilot AI')
-    expect(screen.getByText('暂无个人推荐结果（核心评分算法待接入）')).toBeDefined()
+    expect(screen.getByText('个人工具库为空 · 待实测')).toBeDefined()
   })
 
   it('推荐工作台拦截空白提交、支持权重全零校验并实时生成双角色提示词', () => {
@@ -52,10 +52,15 @@ describe('TaskPilot AI 第三阶段 UI 界面与交互', () => {
     fireEvent.click(screen.getByRole('button', { name: '记录到当前会话草稿' }))
     expect(screen.getByRole('alert').textContent).toContain('demo- 前缀保留给只读演示数据')
 
-    // 录入一条未出初稿即放弃、费用为 0 的合法记录
-    fireEvent.change(screen.getByLabelText(/关联工具配置 ID/), {
-      target: { value: 'profile-01' },
-    })
+    const nav = screen.getByRole('navigation', { name: '主视图导航' })
+    fireEvent.click(within(nav).getByRole('button', { name: /工作台/ }))
+    fireEvent.click(screen.getByRole('button', { name: '新增配置' }))
+    fireEvent.change(screen.getByLabelText(/工具名称/), { target: { value: '测试配置' } })
+    fireEvent.change(screen.getByLabelText(/版本 \/ 模型标识/), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存到会话草稿' }))
+    fireEvent.click(within(nav).getByRole('button', { name: /实测/ }))
+    fireEvent.change(screen.getByLabelText(/脱敏材料编号/), { target: { value: 'data-02' } })
+    fireEvent.change(screen.getByLabelText(/新增费用/), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('radio', { name: '放弃交付' }))
     fireEvent.click(screen.getByLabelText(/未出初稿即放弃/))
 
@@ -69,6 +74,27 @@ describe('TaskPilot AI 第三阶段 UI 界面与交互', () => {
     expect(screen.getByText('未出初稿 (null)')).toBeDefined()
     // 未出初稿记录不含返工时间观测，统计卡仍显示“无返工时间记录”
     expect(screen.getByText('无返工时间记录')).toBeDefined()
+  })
+
+  it('AC-06 执行与复核模板可复制；剪贴板失败时保留可选文本', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('unavailable'))
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    try {
+      render(<HomePage />)
+      fireEvent.click(screen.getByRole('button', { name: '写作任务' }))
+      for (const role of ['执行', '复核']) {
+        const field = screen.getByLabelText(role + '提示词模板内容') as HTMLTextAreaElement
+        expect(field.value).toMatch(/目标[\s\S]*约束[\s\S]*交付物[\s\S]*writing-v1/)
+        fireEvent.click(screen.getByRole('button', { name: '复制' + role + '模板' }))
+        expect(writeText).toHaveBeenLastCalledWith(field.value)
+        await screen.findByText(role === '执行' ? '已复制' : /剪贴板不可用/)
+        expect(field.disabled).toBe(false)
+      }
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
   })
 
   it('演示模式明确标注虚构示例并准确展示文档四组合成算例', () => {

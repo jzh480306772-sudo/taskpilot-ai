@@ -1,3 +1,4 @@
+import { scoringWeights } from '../../domain/recommend'
 import { useState } from 'react'
 import {
   CAPABILITY_TAGS,
@@ -72,8 +73,8 @@ const INITIAL_PROFILE_FORM: ProfileFormState = {
   version: '',
   channel: 'web',
   accessPlan: '',
-  available: 'yes',
-  extraFee: 'zero',
+  available: 'unknown',
+  extraFee: 'unknown',
   capabilities: {
     table: 'unknown',
     chart: 'unknown',
@@ -81,7 +82,7 @@ const INITIAL_PROFILE_FORM: ProfileFormState = {
     'repo-edit': 'unknown',
   },
   evidence: '',
-  checkedAt: '2026-12-26',
+  checkedAt: new Date().toISOString().slice(0, 10),
 }
 
 function getTagRole(draft: TaskDraft, tag: CapabilityTag): 'none' | 'required' | 'preferred' {
@@ -113,14 +114,8 @@ export function WorkbenchView({
 
   const trimmedLength = draft.text.trim().length
   const fitDisabled = draft.preferredTags.length === 0
-  const effectiveWeightSum =
-    weights.quality +
-    (fitDisabled ? 0 : weights.fit) +
-    weights.speed +
-    weights.cost +
-    weights.rework
-  const rawWeightSum =
-    weights.quality + weights.fit + weights.speed + weights.cost + weights.rework
+  const { sum: effectiveWeightSum, valid: weightsValid } = scoringWeights(weights, !fitDisabled)
+  const classification = domainAdapter?.classifyTask?.(draft.text, draft.taskType)
 
   const selectedTypeMeta = draft.taskType ? TASK_TYPE_META[draft.taskType] : null
   const currentRubricId = selectedTypeMeta?.rubricId ?? null
@@ -139,35 +134,6 @@ export function WorkbenchView({
           dataset: 'personal',
         })
       : null
-
-  const draftProfileCards: RecommendationItem[] = profiles.map((profile) => {
-    const profileRuns = runs.filter(
-      (r) => r.profileId === profile.id && (!currentRubricId || r.rubricId === currentRubricId),
-    )
-    return {
-      profileId: profile.id,
-      profile,
-      status: 'needs-verification',
-      evidenceStage: 'engine-pending',
-      reasons: [
-        '已录入前端会话工具配置草稿；硬条件筛选与五维综合评分待 Codex 接入 src/domain/ 后执行',
-        `当前会话同清单记录数：${profileRuns.length} 条（不生成虚假预估分）`,
-      ],
-      missingFields: [],
-      sampleCount: profileRuns.length,
-      isSmallSample: profileRuns.length > 0 && profileRuns.length <= 2,
-      contributions: DIMENSION_LIST.map((dim) => ({
-        key: dim.key,
-        rawScore: null,
-        weight: dim.key === 'fit' && fitDisabled ? 0 : weights[dim.key],
-        contribution: null,
-        note: '待算法接入',
-      })),
-      score: null,
-      dataset: 'personal',
-      limitations: ['算法模块尚未接入，当前仅展示配置与原始元信息'],
-    }
-  })
 
   function handleSetTagRole(tag: CapabilityTag, nextRole: 'none' | 'required' | 'preferred') {
     const required = draft.requiredTags.filter((t) => t !== tag)
@@ -200,10 +166,18 @@ export function WorkbenchView({
       setRequestPreparedAt(null)
       return
     }
-    if (rawWeightSum === 0 || effectiveWeightSum === 0) {
+    if (!weightsValid) {
       setValidationError('当前有效权重合计为 0，请至少将一项有效评价维度调整为大于 0。')
       setRequestPreparedAt(null)
       return
+    }
+    if (!draft.taskType) {
+      if (!classification?.suggestedType) {
+        setValidationError('请先手选主任务类型。')
+        setRequestPreparedAt(null)
+        return
+      }
+      onDraftChange({ ...draft, taskType: classification.suggestedType })
     }
     setValidationError(null)
     setRequestPreparedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
@@ -227,14 +201,8 @@ export function WorkbenchView({
       setProfileFormError('请填写工具名称与版本号（版本变更应新建配置以保留旧实测归属）。')
       return
     }
-    const slug = profileForm.tool
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-    const generatedId = `profile-${slug || 'tool'}-${String(profiles.length + 1).padStart(2, '0')}`
     const newProfile: ToolProfile = {
-      id: generatedId.slice(0, 64),
+      id: 'profile-' + crypto.randomUUID(),
       tool: profileForm.tool.trim(),
       version: profileForm.version.trim(),
       channel: profileForm.channel.trim() || 'web',
@@ -243,7 +211,7 @@ export function WorkbenchView({
       extraFee: profileForm.extraFee,
       capabilities: { ...profileForm.capabilities },
       evidence: profileForm.evidence.trim() || '人工自填草稿',
-      checkedAt: profileForm.checkedAt || '2026-12-26',
+      checkedAt: profileForm.checkedAt || new Date().toISOString().slice(0, 10),
     }
     onAddProfile(newProfile)
     setProfileForm(INITIAL_PROFILE_FORM)
@@ -284,7 +252,7 @@ export function WorkbenchView({
             <Badge tone="accent" dot>
               推荐工作台
             </Badge>
-            <Badge tone="warning">算法引擎待 Codex 接入</Badge>
+            <Badge tone="accent">规则推荐</Badge>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#F3F5FB] sm:text-[26px]">
             TaskPilot AI · 任务匹配与决策工作台
@@ -356,7 +324,7 @@ export function WorkbenchView({
                 {draft.text.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onDraftChange({ ...draft, text: '' })}
+                    onClick={() => onDraftChange({ ...draft, text: '', taskType: null })}
                     className="text-[11px] text-[#838EA6] hover:text-[#CBD3E4]"
                   >
                     清空
@@ -373,8 +341,8 @@ export function WorkbenchView({
           {/* 2. Task Type Confirmation */}
           <Card
             title="2. 任务类型与验收清单"
-            subtitle="手动确认主任务类型；关键词自动识别由 Codex 在 src/domain/ 接入后提供建议。"
-            headerBadge={<Badge tone="warning">规则分类待接入</Badge>}
+            subtitle="按不同命中词识别任务，可手动选择主类型。"
+            headerBadge={<Badge tone="accent">关键词识别</Badge>}
           >
             <div className="space-y-3.5">
               <div
@@ -414,11 +382,15 @@ export function WorkbenchView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[#8E99B0]">规则识别状态</span>
                   <span className="font-mono-code text-[11px] text-[#C99A52]">
-                    classifyTask() · 待接入
+                    {classification?.suggestedType ? '建议：' + TASK_TYPE_META[classification.suggestedType].label : '请确认类型'}
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#7A859D]">
-                  当前按手动确认类型生效（用户手选优先级最高）。接入分类词表后将自动展示各类型命中词与并列提示。
+                  {classification?.note}
+                  {TASK_TYPE_LIST.map(type => {
+                    const hits = classification?.matchedKeywords[type.id]
+                    return hits?.length ? <span key={type.id}> · {type.label}：{hits.join('、')}</span> : null
+                  })}
                 </p>
               </div>
 
@@ -594,7 +566,7 @@ export function WorkbenchView({
               <WeightDistributionBar weights={weights} fitDisabled={fitDisabled} />
 
               {/* Zero-weight validation alert (AC-04) */}
-              {(rawWeightSum === 0 || effectiveWeightSum === 0) && (
+              {(!weightsValid) && (
                 <div
                   role="alert"
                   className="flex items-start gap-2 rounded-lg border border-[#C76B78]/35 bg-[#C76B78]/12 px-3 py-2.5 text-xs text-[#EBA8B1]"
@@ -688,7 +660,7 @@ export function WorkbenchView({
 
                 {requestPreparedAt && !validationError && (
                   <p className="text-center text-[11px] text-[#8CC5B4]">
-                    已于 {requestPreparedAt} 校验通过当前任务契约（推荐排序待 Codex 接入 src/domain/ 后自动执行）
+                    最近一次确认时间：{requestPreparedAt}
                   </p>
                 )}
               </div>
@@ -747,7 +719,7 @@ export function WorkbenchView({
               {showContractJson && (
                 <div className="rounded-lg border border-[#7F89CF]/25 bg-[#0A0D14] p-3.5">
                   <div className="mb-2 flex items-center justify-between text-[11px] text-[#9AA3E6]">
-                    <span>预留给 Codex · domainAdapter.recommend() 输入载荷预览</span>
+                    <span>domainAdapter.recommend() 输入载荷预览</span>
                     <span className="font-mono-code">schemaVersion: 1</span>
                   </div>
                   <pre className="font-mono-code overflow-x-auto text-[11px] leading-relaxed text-[#B9C3D8]">
@@ -757,13 +729,13 @@ export function WorkbenchView({
               )}
 
               {/* Results Body */}
-              {connectedResults ? (
+              {connectedResults?.length ? (
                 <div className="space-y-3">
-                  {connectedResults.map((item, idx) => (
+                  {connectedResults.map((item) => (
                     <RecommendationCard
                       key={item.profileId}
                       item={item}
-                      rank={item.status === 'eligible' && item.score !== null ? idx + 1 : undefined}
+                      rank={item.rank}
                     />
                   ))}
                 </div>
@@ -774,11 +746,11 @@ export function WorkbenchView({
                     <LayersIcon className="h-5 w-5" />
                   </div>
                   <h3 className="mt-3 text-sm font-semibold text-[#EEF1F7]">
-                    暂无个人推荐结果（核心评分算法待接入）
+                    个人工具库为空 · 待实测
                   </h3>
                   <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#8C97AE]">
-                    个人工具库与实测记录起始为空，演示合成数据严格隔离且不参与个人统计。第三阶段专注界面与交互契约，
-                    <strong className="font-medium text-[#C5CEE0]">不会伪造推荐分数</strong>。
+                    添加个人工具配置后可筛选候选；录入同类任务实测后可计算得分。
+                    <strong className="font-medium text-[#C5CEE0]">演示数据仅用于演示视图</strong>。
                   </p>
 
                   {/* Three Decision Buckets Architecture Preview */}
@@ -823,19 +795,9 @@ export function WorkbenchView({
                   </div>
                 </div>
               ) : (
-                /* Draft Profiles Present, Engine Pending */
-                <div className="space-y-3">
-                  <div className="flex items-start gap-2 rounded-lg border border-[#C99A52]/28 bg-[#C99A52]/10 px-3.5 py-2.5 text-xs text-[#E4C187]">
-                    <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#D8AA60]" />
-                    <span>
-                      已展示你录入的 {profiles.length} 项个人工具配置草稿。核心筛选与五维评分将由 Codex 接入{' '}
-                      <code className="font-mono-code text-[#F2D8A7]">src/domain/</code> 后自动计算，当前总分保持留空。
-                    </span>
-                  </div>
-                  {draftProfileCards.map((item) => (
-                    <RecommendationCard key={item.profileId} item={item} />
-                  ))}
-                </div>
+                <p className="text-sm text-[#B5C0D4]">
+                  {!weightsValid ? '请调整有效权重。' : '请填写有效任务描述并确认主任务类型。'}
+                </p>
               )}
             </div>
           </Card>
@@ -1114,6 +1076,8 @@ export function WorkbenchView({
 
                       <button
                         type="button"
+                        disabled={runs.some(run => run.profileId === prof.id)}
+                        title="删除前请先处理该配置引用的实测"
                         onClick={() => onDeleteProfile(prof.id)}
                         aria-label={`删除配置 ${prof.tool}`}
                         className="rounded-md p-1.5 text-[#7F8AA1] transition-colors hover:bg-[#C76B78]/14 hover:text-[#E398A2]"

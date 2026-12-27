@@ -1,3 +1,4 @@
+import { domainEngine } from '../domain/adapter'
 import { useState } from 'react'
 import { DEFAULT_WEIGHTS } from './constants'
 import type {
@@ -43,7 +44,7 @@ const NAV_ITEMS: Array<{
 
 export function HomePage({
   initialView = 'workbench',
-  domainAdapter,
+  domainAdapter = domainEngine,
   storageAdapter,
 }: HomePageProps = {}) {
   const [activeView, setActiveView] = useState<ActiveView>(initialView)
@@ -51,7 +52,7 @@ export function HomePage({
   // TaskDraft: strictly in-memory, never persisted
   const [draft, setDraft] = useState<TaskDraft>({
     text: '',
-    taskType: 'data',
+    taskType: null,
     requiredTags: [],
     preferredTags: ['table', 'chart'],
     zeroExtraOnly: false,
@@ -118,7 +119,7 @@ export function HomePage({
                     TaskPilot AI
                   </span>
                   <span className="hidden rounded border border-slate-400/18 bg-[#151A26] px-1.5 py-0.5 font-mono-code text-[10px] text-[#95A1BA] sm:inline-block">
-                    v0.3-ui
+                    v0.4
                   </span>
                 </div>
                 <p className="truncate text-[11px] text-[#7D88A0]">
@@ -135,7 +136,7 @@ export function HomePage({
                 </Badge>
               ) : (
                 <Badge tone="warning" dot>
-                  UI 阶段
+                  个人模式
                 </Badge>
               )}
             </div>
@@ -178,7 +179,7 @@ export function HomePage({
               </Badge>
             ) : (
               <Badge tone="neutral" dot>
-                个人模式 · 算法与持久化待接入
+                个人实测 · 当前会话
               </Badge>
             )}
           </div>
@@ -213,11 +214,12 @@ export function HomePage({
             onSaveRun={handleSaveRun}
             onDeleteRun={handleDeleteRun}
             onNavigateView={setActiveView}
+            domainAdapter={domainAdapter}
             storageAdapter={storageAdapter}
           />
         )}
 
-        {activeView === 'demo' && <DemoView />}
+        {activeView === 'demo' && <DemoView domainAdapter={domainAdapter} />}
       </main>
 
       {/* Clean Engineering Footer */}
@@ -230,9 +232,9 @@ export function HomePage({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-            <span>第三阶段：前端界面与交互设计</span>
+            <span>第四阶段 · 核心推荐引擎</span>
             <span>·</span>
-            <span>核心算法（src/domain）与本地存储（src/storage）预留给 Codex 接入</span>
+            <span>个人数据仅保存在当前会话</span>
           </div>
         </div>
       </footer>

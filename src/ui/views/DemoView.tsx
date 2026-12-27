@@ -1,10 +1,8 @@
 import { useState } from 'react'
-import { CAPABILITY_TAGS, DIMENSION_LIST } from '../constants'
-import {
-  DOCUMENTED_DEMO_SCENARIOS,
-  DOCUMENTED_DEMO_SNAPSHOT,
-  type DemoScenarioId,
-} from '../demoScenarios'
+import { CAPABILITY_TAGS, DIMENSION_LIST, TASK_TYPE_META } from '../constants'
+import { DOCUMENTED_DEMO_SNAPSHOT, scenarios, demoInputs, type DemoScenarioId } from '../../data/demo'
+import type { TaskPilotDomainAdapter, WeightConfig } from '../contracts'
+import { scoringWeights } from '../../domain/recommend'
 import { Badge } from '../components/Badge'
 import { Card } from '../components/Card'
 import { DimensionRadarChart } from '../components/DimensionRadarChart'
@@ -18,13 +16,21 @@ import {
 import { RecommendationCard } from '../components/RecommendationCard'
 import { WeightDistributionBar } from '../components/WeightDistributionBar'
 
-export function DemoView() {
+export function DemoView({ domainAdapter }: { domainAdapter: TaskPilotDomainAdapter }) {
   const [scenarioId, setScenarioId] = useState<DemoScenarioId>('default-unbounded')
   const [showRawFixture, setShowRawFixture] = useState(false)
   const [copiedFixture, setCopiedFixture] = useState(false)
 
-  const scenario =
-    DOCUMENTED_DEMO_SCENARIOS.find((s) => s.id === scenarioId) ?? DOCUMENTED_DEMO_SCENARIOS[0]
+  const [customWeights, setCustomWeights] = useState<WeightConfig | null>(null)
+  const preset = scenarios.find(s => s.id === scenarioId)!
+  const inputs = demoInputs(scenarioId)
+  const weights = customWeights ?? inputs.preferences.weights
+  const preferences = { ...inputs.preferences, weights }
+  const results = domainAdapter.recommend?.({ ...inputs, preferences }) ?? []
+  const valid = scoringWeights(weights, inputs.draft.preferredTags.length > 0).valid
+  const scenario = { ...preset, ...inputs.draft, weights, results }
+  const snapshot = { ...DOCUMENTED_DEMO_SNAPSHOT, preferences,
+    profiles: inputs.profiles, runs: inputs.runs }
 
   const eligibleScoredItems = scenario.results.filter(
     (item) => item.status === 'eligible' && item.score !== null,
@@ -32,7 +38,7 @@ export function DemoView() {
 
   async function handleCopyFixture() {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(DOCUMENTED_DEMO_SNAPSHOT, null, 2))
+      await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2))
       setCopiedFixture(true)
       window.setTimeout(() => setCopiedFixture(false), 2000)
     } catch {
@@ -67,7 +73,7 @@ export function DemoView() {
             </div>
           </div>
 
-          <Badge tone="warning">静态文档算例 · 动态重算待 Codex 接入</Badge>
+          <Badge tone="warning">同一领域引擎 · 实时计算</Badge>
         </div>
       </div>
 
@@ -77,7 +83,7 @@ export function DemoView() {
           演示模式 · 可核对推荐评分算例
         </h1>
         <p className="max-w-3xl text-sm leading-relaxed text-[#929DB4]">
-          切换以下四组设计文档规定的验收场景，直观观察权重变化、零额外预算硬筛选与未知偏好能力校验对推荐排序和得分贡献的影响。
+          切换以下设计文档规定的验收场景，直观观察权重变化、零额外预算硬筛选与未知偏好能力校验对推荐排序和得分贡献的影响。
         </p>
       </div>
 
@@ -87,7 +93,7 @@ export function DemoView() {
         role="tablist"
         aria-label="选择文档合成演示场景"
       >
-        {DOCUMENTED_DEMO_SCENARIOS.map((item) => {
+        {scenarios.map((item) => {
           const active = item.id === scenario.id
           return (
             <button
@@ -95,7 +101,7 @@ export function DemoView() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setScenarioId(item.id)}
+              onClick={() => { setScenarioId(item.id); setCustomWeights(null) }}
               className={`rounded-xl border p-3.5 text-left transition-all duration-150 ${
                 active
                   ? 'border-[#8D97E3]/65 bg-[#171B2B] shadow-[inset_0_1px_0_rgba(167,175,245,0.2)]'
@@ -124,7 +130,7 @@ export function DemoView() {
 
       {/* Active Scenario Context Strip */}
       <Card
-        title={scenario.title}
+        title={scenario.shortTitle}
         subtitle={scenario.summary}
         headerBadge={<Badge tone="demo">{scenario.acceptanceRef}</Badge>}
       >
@@ -132,11 +138,11 @@ export function DemoView() {
           <div className="space-y-2.5 lg:col-span-6">
             <div className="text-xs text-[#8D98B0]">演示任务与筛选条件</div>
             <div className="rounded-lg border border-slate-400/12 bg-[#0D1017] p-3 text-xs text-[#DCE2F0]">
-              {scenario.taskText}
+              {scenario.text}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge tone="neutral">任务类型：{scenario.taskType}</Badge>
-              <Badge tone="neutral">清单：{scenario.rubricId}</Badge>
+              <Badge tone="neutral">清单：{TASK_TYPE_META.data.rubricId}</Badge>
               <Badge tone={scenario.zeroExtraOnly ? 'warning' : 'neutral'}>
                 预算：{scenario.zeroExtraOnly ? '零额外支出 (¥0)' : '不限制'}
               </Badge>
@@ -150,7 +156,18 @@ export function DemoView() {
           </div>
 
           <div className="flex flex-col justify-center rounded-lg border border-slate-400/12 bg-[#0D1017] p-3.5 lg:col-span-6">
-            <WeightDistributionBar weights={scenario.weights} />
+            <WeightDistributionBar weights={weights} />
+            <details className="mt-3 text-xs text-[#B5C0D4]">
+              <summary>调整演示权重</summary>
+              {DIMENSION_LIST.map(dim => (
+                <label key={dim.key} className="mt-2 flex items-center gap-3">
+                  {dim.label}
+                  <input type="range" className="tp-slider" min="0" max="100" value={weights[dim.key]}
+                    onChange={e => setCustomWeights({ ...weights, [dim.key]: Number(e.target.value) })} />
+                  {weights[dim.key]}
+                </label>
+              ))}
+            </details>
           </div>
         </div>
       </Card>
@@ -161,7 +178,7 @@ export function DemoView() {
         <div className="space-y-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#E8ECF6]">
-              推荐排序与五维贡献拆解（可核对静态结果）
+              推荐排序与五维贡献拆解
             </h2>
             <span className="text-xs text-[#8893AA]">
               可评分候选 {eligibleScoredItems.length} / {scenario.results.length}
@@ -171,7 +188,7 @@ export function DemoView() {
           <div className="space-y-4">
             {scenario.results.map((item, idx) => {
               const rank =
-                item.status === 'eligible' && item.score !== null ? idx + 1 : undefined
+                item.rank
               return (
                 <RecommendationCard
                   key={`${scenario.id}-${item.profileId}`}
@@ -184,7 +201,7 @@ export function DemoView() {
           </div>
 
           <p className="rounded-lg border border-slate-400/12 bg-[#10131B] px-3.5 py-2.5 text-xs leading-relaxed text-[#8E99B0]">
-            复算核对说明：{scenario.footnote}
+            {valid ? "得分按当前有效权重归一化，完整计算依据可在候选卡中展开。" : "当前有效权重合计为 0，请调整权重。"}
           </p>
         </div>
 
@@ -199,7 +216,7 @@ export function DemoView() {
 
           <Card
             title="原始合成指标与分项对照"
-            subtitle="直接追溯至 DATA_SCHEMA.md 演示包中的单条观测值。"
+            subtitle="耗时与费用显示最近一条合成记录，维度分按同组记录计算。"
           >
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
@@ -299,7 +316,7 @@ export function DemoView() {
           <div className="flex flex-wrap items-center gap-2">
             <CodeBracketIcon className="h-4 w-4 text-[#9AA3E6]" />
             <span className="text-sm font-medium text-[#E5EAF5]">
-              检视完整只读合成演示包 JSON（DATA_SCHEMA.md §3）
+              检视完整只读合成演示包 JSON（当前场景）
             </span>
             <Badge tone="demo">只读夹具</Badge>
           </div>
@@ -314,7 +331,7 @@ export function DemoView() {
           <div className="border-t border-slate-400/12 px-5 py-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs text-[#8D98B0]">
-                后续 Codex 接入 src/data/ 后，演示模式将直接调用同一套纯 TypeScript 推荐函数实时计算。
+                以下为当前场景使用的配置、同类记录与权重。
               </span>
               <button
                 type="button"
@@ -335,7 +352,7 @@ export function DemoView() {
               </button>
             </div>
             <pre className="font-mono-code max-h-80 overflow-auto rounded-lg border border-slate-400/12 bg-[#0A0C12] p-3.5 text-[11px] leading-relaxed text-[#BAC4DA]">
-              {JSON.stringify(DOCUMENTED_DEMO_SNAPSHOT, null, 2)}
+              {JSON.stringify(snapshot, null, 2)}
             </pre>
           </div>
         )}
