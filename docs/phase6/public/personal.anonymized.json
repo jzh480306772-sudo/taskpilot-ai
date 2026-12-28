@@ -12,6 +12,212 @@
     },
     "zeroExtraOnly": false
   },
-  "profiles": [],
-  "runs": []
+  "profiles": [
+    {
+      "id": "phase6-chatgpt",
+      "tool": "ChatGPT",
+      "version": "GPT-6.2 Sol",
+      "channel": "未提供",
+      "accessPlan": "未提供",
+      "available": "yes",
+      "extraFee": "unknown",
+      "capabilities": {
+        "table": "unknown",
+        "chart": "unknown",
+        "file-input": "unknown",
+        "repo-edit": "unknown"
+      },
+      "evidence": "用户自报此次实测可访问；中等推理，独立新对话，同题同提示词。单次费用见各轮记录。",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "id": "phase6-claude",
+      "tool": "Claude",
+      "version": "Claude Sonnet 5.5",
+      "channel": "未提供",
+      "accessPlan": "未提供",
+      "available": "yes",
+      "extraFee": "unknown",
+      "capabilities": {
+        "table": "unknown",
+        "chart": "unknown",
+        "file-input": "unknown",
+        "repo-edit": "unknown"
+      },
+      "evidence": "用户自报此次实测可访问；中等推理，独立新对话，同题同提示词。单次费用见各轮记录。",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "id": "phase6-gemini",
+      "tool": "Gemini",
+      "version": "Gemini Neon",
+      "channel": "未提供",
+      "accessPlan": "未提供",
+      "available": "yes",
+      "extraFee": "unknown",
+      "capabilities": {
+        "table": "unknown",
+        "chart": "unknown",
+        "file-input": "unknown",
+        "repo-edit": "unknown"
+      },
+      "evidence": "用户自报此次实测可访问；中等推理，独立新对话，同题同提示词。单次费用见各轮记录。",
+      "checkedAt": "2026-12-28"
+    }
+  ],
+  "runs": [
+    {
+      "id": "phase6-r01",
+      "profileId": "phase6-chatgpt",
+      "caseId": "w-return-01",
+      "rubricId": "writing-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.11666666666666667,
+      "reworkMin": 0.6391666666666667,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r02",
+      "profileId": "phase6-claude",
+      "caseId": "w-return-01",
+      "rubricId": "writing-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.08416666666666667,
+      "reworkMin": 0.7010000000000001,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r03",
+      "profileId": "phase6-gemini",
+      "caseId": "w-return-01",
+      "rubricId": "writing-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.3655,
+      "reworkMin": 0.574,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r04",
+      "profileId": "phase6-claude",
+      "caseId": "d-desk-01",
+      "rubricId": "data-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.06183333333333333,
+      "reworkMin": 0.876,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r05",
+      "profileId": "phase6-gemini",
+      "caseId": "d-desk-01",
+      "rubricId": "data-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.30850000000000005,
+      "reworkMin": 0.8411666666666666,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r06",
+      "profileId": "phase6-chatgpt",
+      "caseId": "d-desk-01",
+      "rubricId": "data-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.112,
+      "reworkMin": 0.7441666666666666,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r07",
+      "profileId": "phase6-gemini",
+      "caseId": "c-bench-01",
+      "rubricId": "code-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.3755,
+      "reworkMin": 0.6548333333333333,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r08",
+      "profileId": "phase6-chatgpt",
+      "caseId": "c-bench-01",
+      "rubricId": "code-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.24216666666666667,
+      "reworkMin": 0.38716666666666666,
+      "extraCny": 0
+    },
+    {
+      "id": "phase6-r09",
+      "profileId": "phase6-claude",
+      "caseId": "c-bench-01",
+      "rubricId": "code-v1",
+      "createdAt": "2026-12-28T13:20:01.458Z",
+      "checks": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "outcome": "accepted",
+      "genMin": 0.1085,
+      "reworkMin": 0.3496666666666667,
+      "extraCny": 0
+    }
+  ]
 }
