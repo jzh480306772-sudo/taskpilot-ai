@@ -513,7 +513,7 @@ export function RecordsView({
                     id="run-gen-min"
                     type="number"
                     min={0}
-                    step="0.5"
+                    step="any"
                     disabled={isNoDraftLocked}
                     value={isNoDraftLocked ? '' : form.genMin}
                     onChange={(e) => setForm((f) => ({ ...f, genMin: e.target.value }))}
@@ -530,7 +530,7 @@ export function RecordsView({
                     id="run-rework-min"
                     type="number"
                     min={0}
-                    step="0.5"
+                    step="any"
                     disabled={isNoDraftLocked}
                     value={isNoDraftLocked ? '' : form.reworkMin}
                     onChange={(e) => setForm((f) => ({ ...f, reworkMin: e.target.value }))}
@@ -547,7 +547,7 @@ export function RecordsView({
                     id="run-extra-cny"
                     type="number"
                     min={0}
-                    step="0.1"
+                    step="any"
                     disabled={form.extraCnyUnknown}
                     value={form.extraCnyUnknown ? '' : form.extraCny}
                     onChange={(e) => setForm((f) => ({ ...f, extraCny: e.target.value }))}

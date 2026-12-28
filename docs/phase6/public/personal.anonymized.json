@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "algorithmVersion": "v1",
+  "dataset": "personal",
+  "preferences": {
+    "weights": {
+      "quality": 30,
+      "fit": 25,
+      "speed": 15,
+      "cost": 10,
+      "rework": 20
+    },
+    "zeroExtraOnly": false
+  },
+  "profiles": [],
+  "runs": []
+}

@@ -19,6 +19,20 @@ afterEach(() => {
 })
 
 describe('TaskPilot AI 核心引擎与视图联调', () => {
+  it('允许录入按秒计时换算的分钟数和精确到分的实际费用', () => {
+    render(<HomePage initialView="records" />)
+    for (const [label, value] of [
+      [/生成耗时 \(min\)/, '0.75'],
+      [/人工返工 \(min\)/, '1.25'],
+      [/新增费用/, '0.03'],
+    ] as const) {
+      const field = screen.getByLabelText(label) as HTMLInputElement
+      fireEvent.change(field, { target: { value } })
+      expect(field.validity.stepMismatch).toBe(false)
+      expect(field.checkValidity()).toBe(true)
+    }
+  })
+
   it('默认进入推荐工作台，主区域显示标题并空库提示待实测', () => {
     render(<HomePage />)
 
