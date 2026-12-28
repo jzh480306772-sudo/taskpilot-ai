@@ -127,7 +127,7 @@ try {
   const browser = await chromium.launch({ channel: 'msedge' })
   try {
     console.log('Edge', browser.version())
-    const url = 'http://127.0.0.1:' + server.httpServer.address().port
+    const url = 'http://127.0.0.1:' + server.httpServer.address().port + server.config.base
     for (const viewport of viewports) await checkViewport(browser, url, viewport)
   } finally {
     await browser.close()

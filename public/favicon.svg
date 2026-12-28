@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="none">
+  <rect
+    x="1.5"
+    y="1.5"
+    width="25"
+    height="25"
+    rx="7"
+    fill="#151925"
+    stroke="rgba(154,163,230,0.42)"
+    stroke-width="1.25"
+  />
+  <circle
+    cx="14"
+    cy="14"
+    r="7.5"
+    stroke="rgba(154,163,230,0.28)"
+    stroke-width="1.15"
+    stroke-dasharray="2.5 2.5"
+  />
+  <path
+    d="M14 6.5L17.4 14L14 21.5L10.6 14L14 6.5Z"
+    fill="rgba(127,137,207,0.22)"
+    stroke="#9AA3E6"
+    stroke-width="1.35"
+    stroke-linejoin="round"
+  />
+  <circle cx="14" cy="14" r="1.8" fill="#EEF1F7" />
+</svg>
