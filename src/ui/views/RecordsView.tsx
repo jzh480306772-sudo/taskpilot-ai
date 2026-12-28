@@ -610,10 +610,11 @@ export function RecordsView({
           <Card
             title="个人实测历史"
             subtitle="查看、更正或删除已录入记录。统计卡按所选配置与清单计算，结果筛选仅作用于列表。"
+            headerActionClassName="w-full max-w-full sm:w-auto"
             headerAction={
               <div className="flex flex-wrap items-center gap-2">
                 <select aria-label="按配置筛选历史" value={filterProfile} onChange={e => setFilterProfile(e.target.value)}
-                  className="rounded-md bg-[#0D1017] text-xs text-[#CBD3E4]">
+                  className="w-full min-w-0 max-w-full rounded-md bg-[#0D1017] text-xs text-[#CBD3E4] sm:w-auto">
                   <option value="">全部配置</option>
                   {profiles.map(p => <option key={p.id} value={p.id}>{p.tool} · {p.version}</option>)}
                 </select>

@@ -5,6 +5,7 @@ interface CardProps {
   subtitle?: string
   headerBadge?: ReactNode
   headerAction?: ReactNode
+  headerActionClassName?: string
   children: ReactNode
   className?: string
   bodyClassName?: string
@@ -15,6 +16,7 @@ export function Card({
   subtitle,
   headerBadge,
   headerAction,
+  headerActionClassName = '',
   children,
   className = '',
   bodyClassName = 'p-5',
@@ -38,7 +40,7 @@ export function Card({
               <p className="mt-1 text-xs leading-relaxed text-[#8E99B0]">{subtitle}</p>
             )}
           </div>
-          {headerAction && <div className="shrink-0">{headerAction}</div>}
+          {headerAction && <div className={`shrink-0 ${headerActionClassName}`}>{headerAction}</div>}
         </header>
       )}
       <div className={bodyClassName}>{children}</div>

@@ -1,6 +1,6 @@
 # TaskPilot AI · AI 智能任务领航员
 
-> 第六阶段已录入三个配置的九轮真实观测，完成算法、导入恢复和浏览器核验，待人工验收。见[最终测试报告](docs/phase6/report.md)及[可导入的脱敏个人数据](docs/phase6/public/personal.anonymized.json)。
+> 第六阶段已录入三个配置的九轮真实观测，完成算法、导入恢复和浏览器核验。移动端实测历史筛选栏已修复，360px、390px 和 1366px 下的三个视图均通过复测，待人工验收。见[最终测试报告](docs/phase6/report.md)及[可导入的脱敏个人数据](docs/phase6/public/personal.anonymized.json)。
 
 面向普通用户的 AI 工具推荐与协同决策平台。描述需要交付的任务，选择预算和必要能力，系统识别任务类型、筛选可用工具、解释推荐依据；任务完成后，用户记录验收质量以及人工返工时间，以实际使用结果改善下一次选择。
 
@@ -24,6 +24,8 @@ npm run dev
 npm run test
 npm run build
 ```
+
+在装有 Microsoft Edge 的本机运行 `npm run test:layout` 可复测布局。该命令构建生产版本，在隔离浏览器中导入九轮脱敏样本，检查三个视口的页面宽度、筛选结果和键盘操作。
 
 `test` 单次运行领域规则与界面联调测试，`build` 先执行 TypeScript 类型检查，再生成 `dist/` 静态产物。应用入口为 `src/app/main.tsx`，首页组件位于 `src/ui/`。领域实现位于 `src/domain/`，规则词表、权重和合成算例位于 `src/data/`。
 

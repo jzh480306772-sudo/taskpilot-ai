@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
+    "test:layout": "npm run build && node code/phase6/check-history-layout.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "engines": {
@@ -24,6 +25,7 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.0",
     "jsdom": "^28.0.0",
+    "playwright-core": "1.62.1",
     "tailwindcss": "^4.1.0",
     "typescript": "~5.9.3",
     "vite": "^8.0.0",
